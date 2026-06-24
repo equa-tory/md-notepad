@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <!--
+    CSP: script-src includes 'unsafe-eval' so marked.min.js's UMD wrapper works.
+    All scripts are local (file://) — no network access for scripts.
+  -->
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'self' 'unsafe-inline' 'unsafe-eval';
+             font-src   'self' https://fonts.gstatic.com;
+             style-src  'self' 'unsafe-inline' https://fonts.googleapis.com;
+             img-src    'self' data: https:;
+             connect-src 'none'">
+  <title>MD Notepad</title>
+
+  <!--
+    Load marked.js DIRECTLY from node_modules in the renderer context.
+    This avoids all preload require() resolution issues.
+    After this script runs, window.marked is available.
+    Path is relative to this HTML file: renderer/ → ../node_modules/
+  -->
+  <script src="../node_modules/marked/marked.min.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ── Titlebar ─────────────────────────────────── -->
+  <div class="titlebar">
+    <div class="title-drag"><span class="app-lbl">MD Notepad</span></div>
+    <div class="toolbar">
+      <button class="tbr" id="btn-open"     title="Open (Ctrl+O)">Open</button>
+      <button class="tbr" id="btn-save"     title="Save (Ctrl+S)">Save</button>
+      <div class="tbr-sep"></div>
+      <button class="tbr tbr-ico" id="btn-settings" title="Appearance (Ctrl+,)">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
+          <circle cx="7" cy="7" r="2"/>
+          <path d="M7 1v1.5M7 11.5V13M1 7h1.5M11.5 7H13M2.93 2.93l1.06 1.06M10.01 10.01l1.06 1.06M2.93 11.07l1.06-1.06M10.01 3.99l1.06-1.06"/>
+        </svg>
+      </button>
+    </div>
+    <!-- Windows-only controls — hidden on macOS via CSS -->
+    <div class="wc-wrap" id="win-controls">
+      <button class="wc-btn" id="btn-minimize" title="Minimize">
+        <svg width="10" height="2" viewBox="0 0 10 2"><rect width="10" height="1.5" y=".25" rx=".75" fill="currentColor"/></svg>
+      </button>
+      <button class="wc-btn" id="btn-maximize" title="Maximize">
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.1"><rect x=".55" y=".55" width="8.9" height="8.9" rx="1.2"/></svg>
+      </button>
+      <button class="wc-btn wc-close" id="btn-close" title="Close">
+        <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1.5 1.5L8.5 8.5M8.5 1.5L1.5 8.5"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- ── Tabs ─────────────────────────────────────── -->
+  <div class="tabs-bar" id="tabs-bar"></div>
+
+  <!-- ── Settings panel ───────────────────────────── -->
+  <div class="settings-panel hidden" id="settings-panel">
+    <div class="sp-hdr">Appearance</div>
+
+    <div class="sp-row">
+      <div class="sp-lbl">Accent</div>
+      <div class="sp-swatches" id="sp-swatches"></div>
+    </div>
+
+    <div class="sp-row">
+      <div class="sp-lbl">Opacity <span class="sp-val" id="v-opacity">87%</span></div>
+      <input class="sp-rng" type="range" id="s-opacity" min="10" max="100" value="87">
+    </div>
+
+    <div class="sp-row">
+      <div class="sp-lbl">Blur <span class="sp-val" id="v-blur">28px</span></div>
+      <input class="sp-rng" type="range" id="s-blur" min="0" max="60" value="28">
+    </div>
+
+    <!-- macOS vibrancy — hidden on Windows -->
+    <div class="sp-row" id="row-vibrancy">
+      <div class="sp-lbl">Vibrancy</div>
+      <select class="sp-sel" id="s-vibrancy">
+        <option value="under-window">Frosted glass</option>
+        <option value="hud">Dark HUD</option>
+        <option value="none">None</option>
+      </select>
+    </div>
+
+    <div class="sp-row">
+      <div class="sp-lbl">Font size <span class="sp-val" id="v-fs">13.5px</span></div>
+      <input class="sp-rng" type="range" id="s-fs" min="11" max="20" step="0.5" value="13.5">
+    </div>
+
+    <div class="sp-row">
+      <div class="sp-lbl">UI zoom <span class="sp-val" id="v-zoom">100%</span></div>
+      <input class="sp-rng" type="range" id="s-zoom" min="50" max="200" step="5" value="100">
+    </div>
+  </div>
+
+  <!-- ── Content ──────────────────────────────────── -->
+  <div class="content" id="content">
+    <div class="drop-ov hidden" id="drop-overlay">
+      <div class="drop-inner">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+          <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        <span>Drop to open</span>
+      </div>
+    </div>
+
+    <div class="editor-wrap" id="editor-wrap">
+      <textarea id="editor"
+        placeholder="Start writing in Markdown…"
+        spellcheck="false" autocomplete="off"
+        autocorrect="off" autocapitalize="off"></textarea>
+    </div>
+
+    <div class="preview-wrap hidden" id="preview-wrap">
+      <div class="preview" id="preview"></div>
+    </div>
+  </div>
+
+  <!-- ── Statusbar ────────────────────────────────── -->
+  <div class="statusbar">
+    <span id="word-count" class="wc">0 words</span>
+    <button id="mode-btn" class="mode-btn" data-mode="edit">
+      Preview <kbd>Ctrl+P</kbd>
+    </button>
+  </div>
+
+</div>
+<script src="renderer.js"></script>
+</body>
+</html>
