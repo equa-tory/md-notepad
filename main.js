@@ -32,13 +32,16 @@ function createWindow() {
     show:false, hasShadow:true,
 
     // ── macOS: native traffic lights + vibrancy ──────────────────────────────
-    // ── Windows: frameless transparent + CSS blur (no backgroundMaterial —
-    //    it's incompatible with transparent:true and causes GPU issues) ───────
+    // ── Windows: frameless + DWM acrylic (backgroundMaterial is DWM-level,
+    //    independent of Chromium's GPU pipeline, so it works even with
+    //    hardware acceleration disabled). Falls back to solid material when
+    //    the user has transparency effects off in system settings. ────────────
     ...(isMac ? {
       titleBarStyle: 'hiddenInset',
       trafficLightPosition: { x:16, y:15 },
     } : {
       frame: false,
+      backgroundMaterial: 'acrylic',
     }),
 
     transparent:     true,
