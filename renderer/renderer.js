@@ -44,10 +44,11 @@ function setAccent(hex) {
   root.style.setProperty('--ac-b',     b)
   root.style.setProperty('--ac-dim',   `rgba(${r},${g},${b},.28)`)
   root.style.setProperty('--ac-glow',  `rgba(${r},${g},${b},.10)`)
-  // Tint the dark background with the accent hue (~10% blend into near-black base)
-  root.style.setProperty('--bg-r', Math.round(r * 0.10 +  8))
-  root.style.setProperty('--bg-g', Math.round(g * 0.07 +  8))
-  root.style.setProperty('--bg-b', Math.round(b * 0.12 + 10))
+  // Tint the dark background with the accent hue (equal RGB ratio so light/white
+  // accents produce neutral dark, not a purple cast)
+  root.style.setProperty('--bg-r', Math.round(r * 0.12 + 7))
+  root.style.setProperty('--bg-g', Math.round(g * 0.12 + 7))
+  root.style.setProperty('--bg-b', Math.round(b * 0.12 + 7))
 }
 
 // ── Config ────────────────────────────────────────────

@@ -5,18 +5,6 @@ const fs   = require('fs')
 const isMac = process.platform === 'darwin'
 const isWin = process.platform === 'win32'
 
-// ─────────────────────────────────────────────────────────────────────────────
-// WINDOWS GPU FIX — must happen before ANYTHING else, before app.whenReady()
-//
-// The crash "vector[] index out of bounds / GPU process exited -1073740791"
-// is a Chromium GPU process crash during compositor init on some Windows
-// driver configs. disableHardwareAcceleration() stops the GPU process from
-// ever starting. Software compositing still supports transparent windows and
-// backdrop-filter blur — perfectly fine for a text editor.
-// ─────────────────────────────────────────────────────────────────────────────
-if (isWin) {
-  app.disableHardwareAcceleration()
-}
 
 let mainWindow
 
@@ -32,10 +20,11 @@ function createWindow() {
     show:false, hasShadow:true,
 
     // ── macOS: native traffic lights + vibrancy ──────────────────────────────
-    // ── Windows: frameless + DWM acrylic (backgroundMaterial is DWM-level,
-    //    independent of Chromium's GPU pipeline, so it works even with
-    //    hardware acceleration disabled). Falls back to solid material when
-    //    the user has transparency effects off in system settings. ────────────
+    // ── Windows: frameless + DWM acrylic. backgroundMaterial:'acrylic' gives
+    //    OS-level blur and ensures a non-white fallback when the user has
+    //    "Transparency effects" off in system settings (DWM shows a solid
+    //    material instead of blurring). CSS backdrop-filter then adds the
+    //    user-controlled blur amount on top. ───────────────────────────────────
     ...(isMac ? {
       titleBarStyle: 'hiddenInset',
       trafficLightPosition: { x:16, y:15 },
