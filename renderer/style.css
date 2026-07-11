@@ -8,18 +8,22 @@
   --ac-r: 139; --ac-g: 124; --ac-b: 248;
   --ac-dim:    rgba(139,124,248,.28);
   --ac-glow:   rgba(139,124,248,.10);
+  /* Accent lightened toward white — for text-on-dark that should track accent
+     (e.g. inline code). Derived in setAccent(), renderer.js. */
+  --ac-text:   #C8BEFF;
 
   /* Adjustable via settings */
-  --bg-opacity:  .87;
-  --blur-amount: 28px;
-  /* Background tint — driven by accent colour via setAccent() in renderer.js */
+  --bg-opacity: .87;
+  --editor-fs:  13.5px;
+  /* Fixed neutral background — NOT tinted by accent, so the opacity slider
+     only ever changes alpha, never colour. */
   --bg-r: 13; --bg-g: 13; --bg-b: 18;
-  --editor-fs:   13.5px;
 
-  /* Static palette */
+  /* Static palette — neutral gray, independent of accent so body/secondary
+     text stays readable no matter which accent is selected. */
   --text:        #DDDDE8;
-  --text-muted:  #6060A0;
-  --text-faint:  #303050;
+  --text-muted:  #8A8A94;
+  --text-faint:  #55555F;
   --border:      rgba(255,255,255,.065);
   --border-hi:   rgba(255,255,255,.11);
   --surface:     rgba(22,22,32,.55);
@@ -50,11 +54,13 @@ body {
   overflow: hidden;
   border-radius: var(--radius);
 
-  /* Dark overlay — colour tinted by accent, opacity driven by --bg-opacity */
-  background: rgba(var(--bg-r), var(--bg-g), var(--bg-b), var(--bg-opacity));
-
-  backdrop-filter:         blur(var(--blur-amount)) saturate(160%);
-  -webkit-backdrop-filter: blur(var(--blur-amount)) saturate(160%);
+  /* Neutral dark overlay. Alpha (--app-alpha) is set per transparency mode
+     below — the colour itself never changes, so the slider can only ever
+     fade the desktop in/out, never turn the window white. Real blur (when
+     mode=blur) comes from the OS-level material (acrylic/vibrancy) applied
+     in main.js, not from backdrop-filter — Chromium's backdrop-filter can't
+     blur the desktop behind a transparent:true window, only in-page layers. */
+  background: rgba(var(--bg-r), var(--bg-g), var(--bg-b), var(--app-alpha));
 
   /* Signature: accent-coloured 1-px crown + outer glow
      Uses RGB split variables so the colour follows accent changes */
@@ -65,6 +71,15 @@ body {
     0 24px 56px rgba(0,0,0,.55),
     0  8px 20px rgba(0,0,0,.30);
 }
+
+/* Transparency modes — toggled on .app by applyCfg() in renderer.js.
+   Solid: fully opaque, slider has no effect.
+   Fade:  alpha follows the slider, composited straight over the desktop.
+   Blur:  same alpha as Fade, but sits on top of the native OS blur material
+          (acrylic/vibrancy) set via window.api.setMaterial(). */
+.app.mode-solid { --app-alpha: 1; }
+.app.mode-fade  { --app-alpha: var(--bg-opacity); }
+.app.mode-blur  { --app-alpha: var(--bg-opacity); }
 /* ── Titlebar ────────────────────────────────────── */
 .titlebar {
   height: var(--titlebar-h);
@@ -211,12 +226,28 @@ body.platform-darwin .settings-panel { right:14px; }
   background:var(--surface);
 }
 
+/* Transparency mode segmented switch */
+.sp-modes {
+  display:flex; background:rgba(0,0,0,.25);
+  border:1px solid var(--border-hi); border-radius:7px; padding:2px; gap:2px;
+}
+.sp-mode {
+  flex:1; background:transparent; border:none; border-radius:5px;
+  color:var(--text-muted); font-family:var(--font-ui); font-size:11.5px; font-weight:500;
+  padding:5px 0; cursor:pointer; outline:none;
+  transition:background 100ms, color 100ms;
+}
+.sp-mode:hover        { color:var(--text); }
+.sp-mode.active       { background:var(--accent); color:#fff; }
+
 /* Range sliders */
 .sp-rng {
   width:100%; appearance:none; -webkit-appearance:none;
   height:3px; border-radius:3px; background:var(--border-hi);
   cursor:pointer; outline:none;
 }
+.sp-rng:disabled { opacity:.35; cursor:not-allowed; }
+.sp-rng:disabled::-webkit-slider-thumb { cursor:not-allowed; }
 .sp-rng::-webkit-slider-thumb {
   -webkit-appearance:none; width:13px; height:13px; border-radius:50%;
   background:var(--accent); cursor:pointer;
@@ -327,7 +358,7 @@ body.platform-darwin .settings-panel { right:14px; }
 .preview :not(pre)>code {
   font-family:var(--font-mono); font-size:.85em;
   background:rgba(var(--ac-r),var(--ac-g),var(--ac-b),.13);
-  color:#C8BEFF;
+  color:var(--ac-text);
   padding:2px 6px; border-radius:4px;
   border:1px solid rgba(var(--ac-r),var(--ac-g),var(--ac-b),.2);
 }

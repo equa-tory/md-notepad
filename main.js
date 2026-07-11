@@ -5,6 +5,19 @@ const fs   = require('fs')
 const isMac = process.platform === 'darwin'
 const isWin = process.platform === 'win32'
 
+// Some Windows GPU driver configs crash Chromium's GPU process during
+// compositor init on the default D3D11 ANGLE backend
+// ("GPU process exited unexpectedly: exit_code=-1073740791", repeating in a
+// loop). app.disableHardwareAcceleration() "fixes" this by never starting the
+// GPU process at all, but that's the wrong fix here: on Windows it also kills
+// real per-pixel-alpha compositing for transparent:true windows (a known
+// Electron limitation — the window renders solid/white instead of
+// transparent, and can even get stuck never emitting 'ready-to-show').
+// Forcing ANGLE onto the D3D9 backend avoids the D3D11 compositor crash while
+// keeping the GPU process — and therefore real window transparency — alive.
+if (isWin) {
+  app.commandLine.appendSwitch('use-angle', 'd3d9')
+}
 
 let mainWindow
 
@@ -19,27 +32,22 @@ function createWindow() {
     width:900, height:680, minWidth:480, minHeight:400,
     show:false, hasShadow:true,
 
-    // ── macOS: native traffic lights + vibrancy ──────────────────────────────
-    // ── Windows: frameless + DWM acrylic. backgroundMaterial:'acrylic' gives
-    //    OS-level blur and ensures a non-white fallback when the user has
-    //    "Transparency effects" off in system settings (DWM shows a solid
-    //    material instead of blurring). CSS backdrop-filter then adds the
-    //    user-controlled blur amount on top. ───────────────────────────────────
+    // ── macOS: native traffic lights. Windows: frameless. ────────────────────
+    // Native material (acrylic/vibrancy) is NOT set here — it's applied after
+    // creation via applyMaterial(), driven by the user's transparency mode
+    // (solid/fade/blur). Setting backgroundMaterial:'acrylic' at creation time
+    // alongside transparent:true caused DWM to paint a white fallback whenever
+    // the user had system "Transparency effects" off and lowered the opacity
+    // slider — the slider only touches alpha now, never the native material.
     ...(isMac ? {
       titleBarStyle: 'hiddenInset',
       trafficLightPosition: { x:16, y:15 },
     } : {
       frame: false,
-      backgroundMaterial: 'acrylic',
     }),
 
     transparent:     true,
     backgroundColor: '#00000000',
-
-    ...(isMac ? {
-      vibrancy:           saved.vibrancy || 'under-window',
-      visualEffectState:  'active',
-    } : {}),
 
     webPreferences: {
       preload:          path.join(__dirname, 'preload.js'),
@@ -49,16 +57,43 @@ function createWindow() {
   })
 
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'))
-  mainWindow.once('ready-to-show', () => {
+
+  // Show on 'ready-to-show' (first paint — no flash) with a 'did-finish-load'
+  // fallback. On Windows, disableHardwareAcceleration() + transparent:true +
+  // frame:false can mean the compositor never emits the first-paint signal
+  // 'ready-to-show' waits for, so the window would stay hidden forever if we
+  // relied on it alone — did-finish-load fires reliably (CSS is already
+  // loaded by then since style.css is a blocking <link> in <head>, so the
+  // fallback path shows fully-styled content, not a flash of unstyled one).
+  let shown = false
+  const showWindow = () => {
+    if (shown || mainWindow.isDestroyed()) return
+    shown = true
+    applyMaterial(saved.mode || (isMac ? 'blur' : 'fade'), saved.vibrancy)
     mainWindow.show()
     if (saved.zoom) mainWindow.webContents.setZoomFactor(saved.zoom)
-  })
+  }
+  mainWindow.once('ready-to-show', showWindow)
+  mainWindow.webContents.once('did-finish-load', () => setTimeout(showWindow, 50))
 
   mainWindow.webContents.on('will-navigate',  e => e.preventDefault())
   mainWindow.webContents.on('will-redirect',  e => e.preventDefault())
   mainWindow.webContents.setWindowOpenHandler(() => ({ action:'deny' }))
 
   buildMenu()
+}
+
+// Applies the native transparency material for the given mode.
+// 'blur' = OS-level blur (acrylic on Windows, vibrancy on macOS); anything
+// else clears it so the window is a plain alpha-composited surface (fade)
+// or fully opaque (solid, handled by the renderer's CSS alpha).
+function applyMaterial(mode, vibrancy) {
+  if (!mainWindow) return
+  if (isMac) {
+    mainWindow.setVibrancy(mode === 'blur' ? (vibrancy || 'under-window') : null)
+  } else {
+    mainWindow.setBackgroundMaterial(mode === 'blur' ? 'acrylic' : 'none')
+  }
 }
 
 function buildMenu() {
@@ -95,7 +130,7 @@ function buildMenu() {
 ipcMain.handle('window:minimize',     ()  => mainWindow?.minimize())
 ipcMain.handle('window:maximize',     ()  => mainWindow?.isMaximized() ? mainWindow.unmaximize() : mainWindow?.maximize())
 ipcMain.handle('window:close',        ()  => mainWindow?.close())
-ipcMain.handle('window:set-vibrancy', (_,t)=> { if(isMac&&mainWindow) mainWindow.setVibrancy(t==='none'?null:t) })
+ipcMain.handle('window:set-material', (_,{mode,vibrancy}={}) => applyMaterial(mode, vibrancy))
 ipcMain.handle('zoom:set', (_,f) => mainWindow?.webContents.setZoomFactor(Math.max(.5,Math.min(3,f))))
 ipcMain.handle('zoom:get', ()   => mainWindow?.webContents.getZoomFactor()??1)
 ipcMain.handle('settings:load', ()    => loadSettings())

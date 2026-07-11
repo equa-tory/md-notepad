@@ -44,11 +44,11 @@ function setAccent(hex) {
   root.style.setProperty('--ac-b',     b)
   root.style.setProperty('--ac-dim',   `rgba(${r},${g},${b},.28)`)
   root.style.setProperty('--ac-glow',  `rgba(${r},${g},${b},.10)`)
-  // Tint the dark background with the accent hue (equal RGB ratio so light/white
-  // accents produce neutral dark, not a purple cast)
-  root.style.setProperty('--bg-r', Math.round(r * 0.12 + 7))
-  root.style.setProperty('--bg-g', Math.round(g * 0.12 + 7))
-  root.style.setProperty('--bg-b', Math.round(b * 0.12 + 7))
+  // Accent lightened toward white, for text-on-dark that should still read as
+  // "accent" (inline code). The background itself is NOT tinted by accent
+  // (see applyCfg) so the transparency slider only ever changes alpha.
+  const lighten = c => Math.round(c + (255 - c) * 0.55)
+  root.style.setProperty('--ac-text', `rgb(${lighten(r)},${lighten(g)},${lighten(b)})`)
 }
 
 // ── Config ────────────────────────────────────────────
@@ -61,15 +61,26 @@ const ACCENTS = [
   { name:'Fuchsia',  hex:'#E879F9' },
 ]
 
-let cfg = { accent:'#8B7CF8', bgOpacity:87, blur:28, fontSize:13.5, zoom:1.0, vibrancy:'under-window' }
+// Default transparency mode: Fade on Windows (always works), Blur on macOS
+// (native vibrancy is reliable there). Set properly once window.api exists,
+// in init(); this placeholder is overwritten before first applyCfg() call.
+let cfg = { accent:'#8B7CF8', mode:'fade', bgOpacity:87, fontSize:13.5, zoom:1.0, vibrancy:'under-window' }
 
 function applyCfg(patch) {
   Object.assign(cfg, patch)
   setAccent(cfg.accent)
   const root = document.documentElement
-  root.style.setProperty('--bg-opacity',  cfg.bgOpacity / 100)
-  root.style.setProperty('--blur-amount', cfg.blur + 'px')
-  root.style.setProperty('--editor-fs',   cfg.fontSize + 'px')
+  const app  = document.getElementById('app')
+  root.style.setProperty('--bg-opacity', cfg.bgOpacity / 100)
+  root.style.setProperty('--editor-fs',  cfg.fontSize + 'px')
+  app.classList.remove('mode-solid','mode-fade','mode-blur')
+  app.classList.add('mode-' + cfg.mode)
+  // Only touch the native material when mode/vibrancy actually changed (or on
+  // initial load) — the opacity slider fires this on every tick and re-issuing
+  // setBackgroundMaterial/setVibrancy repeatedly is needless IPC + can flicker.
+  if ('mode' in patch || 'vibrancy' in patch) {
+    window.api.setMaterial({ mode:cfg.mode, vibrancy:cfg.vibrancy })
+  }
 }
 
 // ── Tabs ──────────────────────────────────────────────
@@ -250,25 +261,35 @@ function buildSettings() {
   custom.addEventListener('change', () => window.api.saveSettings(cfg))
   box.appendChild(custom)
 
-  // ─ Opacity
-  const opEl=document.getElementById('s-opacity'), opV=document.getElementById('v-opacity')
+  // ─ Transparency mode (Solid / Fade / Blur)
+  const modeBox = document.getElementById('sp-modes')
+  const opEl    = document.getElementById('s-opacity')
+  const vRow    = document.getElementById('row-vibrancy')
+
+  function refreshModeUI() {
+    modeBox.querySelectorAll('.sp-mode').forEach(b => b.classList.toggle('active', b.dataset.mode===cfg.mode))
+    opEl.disabled = cfg.mode === 'solid'
+    vRow.style.display = (window.api.platform==='darwin' && cfg.mode==='blur') ? '' : 'none'
+  }
+  modeBox.querySelectorAll('.sp-mode').forEach(btn => {
+    btn.addEventListener('click', () => {
+      applyCfg({ mode:btn.dataset.mode })
+      refreshModeUI()
+      window.api.saveSettings(cfg)
+    })
+  })
+  refreshModeUI()
+
+  // ─ Opacity (renamed "Transparency" — only ever changes alpha, never colour)
+  const opV=document.getElementById('v-opacity')
   opEl.value=cfg.bgOpacity; opV.textContent=cfg.bgOpacity+'%'
   opEl.oninput=() => { applyCfg({bgOpacity:+opEl.value}); opV.textContent=cfg.bgOpacity+'%'; window.api.saveSettings(cfg) }
 
-  // ─ Blur
-  const blEl=document.getElementById('s-blur'), blV=document.getElementById('v-blur')
-  blEl.value=cfg.blur; blV.textContent=cfg.blur+'px'
-  blEl.oninput=() => { applyCfg({blur:+blEl.value}); blV.textContent=cfg.blur+'px'; window.api.saveSettings(cfg) }
-
-  // ─ Vibrancy (macOS only)
-  const vRow=document.getElementById('row-vibrancy')
+  // ─ Vibrancy style (macOS, Blur mode only)
   if (window.api.platform==='darwin') {
-    vRow.style.display=''
     const vSel=document.getElementById('s-vibrancy')
     vSel.value=cfg.vibrancy||'under-window'
-    vSel.onchange=() => { cfg.vibrancy=vSel.value; window.api.setVibrancy(vSel.value); window.api.saveSettings(cfg) }
-  } else {
-    vRow.style.display='none'
+    vSel.onchange=() => { applyCfg({ vibrancy:vSel.value }); window.api.saveSettings(cfg) }
   }
 
   // ─ Font size
@@ -427,6 +448,12 @@ async function saveFile(saveAs=false) {
 // ── Boot ──────────────────────────────────────────────
 async function init() {
   document.body.classList.add('platform-'+window.api.platform)
+
+  // Default transparency mode is platform-dependent: Blur is reliable native
+  // vibrancy on macOS, but on Windows it only renders real blur when the user
+  // has system "Transparency effects" on, so Fade (plain alpha, always works)
+  // is the safer default there.
+  cfg.mode = window.api.platform === 'darwin' ? 'blur' : 'fade'
 
   // Load & apply saved settings
   const saved = await window.api.loadSettings().catch(()=>({}))

@@ -36,7 +36,7 @@ contextBridge.exposeInMainWorld('api', {
   minimize:    () => ipcRenderer.invoke('window:minimize'),
   maximize:    () => ipcRenderer.invoke('window:maximize'),
   close:       () => ipcRenderer.invoke('window:close'),
-  setVibrancy: t  => ipcRenderer.invoke('window:set-vibrancy', t),
+  setMaterial: opts => ipcRenderer.invoke('window:set-material', opts),
   setZoom:     f  => ipcRenderer.invoke('zoom:set', f),
   getZoom:     ()  => ipcRenderer.invoke('zoom:get'),
   openFile:    ()  => ipcRenderer.invoke('file:open'),
