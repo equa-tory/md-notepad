@@ -24,19 +24,23 @@
       "main.js",
       "preload.js",
       "renderer/**",
+      "build/icon.png",
       "node_modules/**"
     ],
     "mac": {
       "category": "public.app-category.productivity",
       "target": [{ "target": "dmg", "arch": ["universal"] }],
-      "darkModeSupport": true
+      "darkModeSupport": true,
+      "icon": "build/icon.png"
     },
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "build/icon.png"
     },
     "linux": {
       "target": "AppImage",
-      "category": "Office"
+      "category": "Office",
+      "icon": "build/icon.png"
     }
   }
 }

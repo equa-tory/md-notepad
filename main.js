@@ -31,6 +31,9 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width:900, height:680, minWidth:480, minHeight:400,
     show:false, hasShadow:true,
+    // Drives the Windows/Linux titlebar+taskbar icon; macOS uses the app
+    // bundle's icon (set via package.json build.mac.icon) instead.
+    icon: path.join(__dirname, 'build', 'icon.png'),
 
     // ── macOS: native traffic lights. Windows: frameless. ────────────────────
     // Native material (acrylic/vibrancy) is NOT set here — it's applied after
@@ -69,7 +72,7 @@ function createWindow() {
   const showWindow = () => {
     if (shown || mainWindow.isDestroyed()) return
     shown = true
-    applyMaterial(saved.mode || (isMac ? 'blur' : 'fade'), saved.vibrancy)
+    applyMaterial(saved.mode || (isMac ? 'blur' : 'fade'), saved.vibrancy, saved.winMaterial)
     mainWindow.show()
     if (saved.zoom) mainWindow.webContents.setZoomFactor(saved.zoom)
   }
@@ -84,15 +87,18 @@ function createWindow() {
 }
 
 // Applies the native transparency material for the given mode.
-// 'blur' = OS-level blur (acrylic on Windows, vibrancy on macOS); anything
-// else clears it so the window is a plain alpha-composited surface (fade)
-// or fully opaque (solid, handled by the renderer's CSS alpha).
-function applyMaterial(mode, vibrancy) {
+// 'blur' = OS-level blur (acrylic/mica/tabbed on Windows, vibrancy on macOS);
+// anything else clears it so the window is a plain alpha-composited surface
+// (fade) or fully opaque (solid, handled by the renderer's CSS alpha).
+// Windows has no arbitrary vibrancy API like macOS — only these fixed DWM
+// backgroundMaterial values, hence the separate winMaterial param/selector
+// (Mica in particular bleeds less white than Acrylic at low opacity).
+function applyMaterial(mode, vibrancy, winMaterial) {
   if (!mainWindow) return
   if (isMac) {
     mainWindow.setVibrancy(mode === 'blur' ? (vibrancy || 'under-window') : null)
   } else {
-    mainWindow.setBackgroundMaterial(mode === 'blur' ? 'acrylic' : 'none')
+    mainWindow.setBackgroundMaterial(mode === 'blur' ? (winMaterial || 'acrylic') : 'none')
   }
 }
 
@@ -130,7 +136,7 @@ function buildMenu() {
 ipcMain.handle('window:minimize',     ()  => mainWindow?.minimize())
 ipcMain.handle('window:maximize',     ()  => mainWindow?.isMaximized() ? mainWindow.unmaximize() : mainWindow?.maximize())
 ipcMain.handle('window:close',        ()  => mainWindow?.close())
-ipcMain.handle('window:set-material', (_,{mode,vibrancy}={}) => applyMaterial(mode, vibrancy))
+ipcMain.handle('window:set-material', (_,{mode,vibrancy,winMaterial}={}) => applyMaterial(mode, vibrancy, winMaterial))
 ipcMain.handle('zoom:set', (_,f) => mainWindow?.webContents.setZoomFactor(Math.max(.5,Math.min(3,f))))
 ipcMain.handle('zoom:get', ()   => mainWindow?.webContents.getZoomFactor()??1)
 ipcMain.handle('settings:load', ()    => loadSettings())

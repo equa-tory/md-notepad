@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="tile" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%"  stop-color="#A599FF"/>
+      <stop offset="100%" stop-color="#6952D9"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx="28%" cy="20%" r="70%">
+      <stop offset="0%"  stop-color="#FFFFFF" stop-opacity=".22"/>
+      <stop offset="60%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="vignette" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="55%" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity=".10"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Tile: full-bleed rounded square (OS applies its own outer mask, e.g.
+       macOS's squircle, on top of this) -->
+  <rect x="0" y="0" width="1024" height="1024" rx="184" fill="url(#tile)"/>
+  <rect x="0" y="0" width="1024" height="1024" rx="184" fill="url(#sheen)"/>
+  <rect x="0" y="0" width="1024" height="1024" rx="184" fill="url(#vignette)"/>
+
+  <!-- Hairline inner border, echoes the app window's own 1px chrome -->
+  <rect x="6" y="6" width="1012" height="1012" rx="180" fill="none"
+        stroke="#FFFFFF" stroke-opacity=".14" stroke-width="6"/>
+
+  <!-- Markdown mark: bold "M" + a down-chevron, white on the accent tile -->
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 268 676 L 268 372 L 380 540 L 492 372 L 492 676"
+          stroke-width="72" fill="none"/>
+    <path d="M 610 420 L 728 538 L 846 420" stroke-width="72"/>
+  </g>
+</svg>

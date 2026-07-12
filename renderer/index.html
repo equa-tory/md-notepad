@@ -31,9 +31,10 @@
 <body>
 <div class="app" id="app">
 
-  <!-- ── Titlebar ─────────────────────────────────── -->
+  <!-- ── Titlebar + tabs, merged into one row ───────── -->
   <div class="titlebar">
-    <div class="title-drag"><span class="app-lbl">MD Notepad</span></div>
+    <div class="tabs-bar" id="tabs-bar"></div>
+    <div class="drag-spacer"></div>
     <div class="toolbar">
       <button class="tbr" id="btn-open"     title="Open (Ctrl+O)">Open</button>
       <button class="tbr" id="btn-save"     title="Save (Ctrl+S)">Save</button>
@@ -59,9 +60,6 @@
     </div>
   </div>
 
-  <!-- ── Tabs ─────────────────────────────────────── -->
-  <div class="tabs-bar" id="tabs-bar"></div>
-
   <!-- ── Settings panel ───────────────────────────── -->
   <div class="settings-panel hidden" id="settings-panel">
     <div class="sp-hdr">Appearance</div>
@@ -69,6 +67,26 @@
     <div class="sp-row">
       <div class="sp-lbl">Accent</div>
       <div class="sp-swatches" id="sp-swatches"></div>
+    </div>
+
+    <div class="sp-row">
+      <div class="sp-lbl">Theme</div>
+      <div class="sp-modes" id="sp-theme">
+        <button class="sp-mode" data-theme="dark">Dark</button>
+        <button class="sp-mode" data-theme="light">Light</button>
+      </div>
+    </div>
+
+    <div class="sp-row">
+      <div class="sp-lbl">Background</div>
+      <div class="sp-modes" id="sp-bgsource">
+        <button class="sp-mode" data-bgsource="accent">Accent</button>
+        <button class="sp-mode" data-bgsource="custom">Custom</button>
+      </div>
+    </div>
+    <div class="sp-row hidden" id="row-bgcolor">
+      <div class="sp-lbl">Background colour</div>
+      <input type="color" class="sp-sw-custom" id="s-bgcolor" title="Background colour" value="#0D0D12">
     </div>
 
     <div class="sp-row">
@@ -91,6 +109,19 @@
       <select class="sp-sel" id="s-vibrancy">
         <option value="under-window">Frosted glass</option>
         <option value="hud">Dark HUD</option>
+      </select>
+    </div>
+
+    <!-- Windows DWM material — only shown when mode is Blur on Windows.
+         Windows has no arbitrary vibrancy API like macOS, only these fixed
+         backgroundMaterial values; Mica bleeds less white than Acrylic when
+         transparency is low. -->
+    <div class="sp-row" id="row-winmaterial">
+      <div class="sp-lbl">Material</div>
+      <select class="sp-sel" id="s-winmaterial">
+        <option value="acrylic">Acrylic</option>
+        <option value="mica">Mica</option>
+        <option value="tabbed">Tabbed</option>
       </select>
     </div>
 
@@ -132,9 +163,11 @@
   <!-- ── Statusbar ────────────────────────────────── -->
   <div class="statusbar">
     <span id="word-count" class="wc">0 words</span>
-    <button id="mode-btn" class="mode-btn" data-mode="edit">
-      Preview <kbd>Ctrl+P</kbd>
-    </button>
+    <div class="view-seg" id="view-seg">
+      <button class="vseg" data-view="edit"    title="Edit">Edit</button>
+      <button class="vseg" data-view="split"   title="Split">Split</button>
+      <button class="vseg" data-view="preview" title="Preview (Ctrl+P)">Preview <kbd>Ctrl+P</kbd></button>
+    </div>
   </div>
 
 </div>

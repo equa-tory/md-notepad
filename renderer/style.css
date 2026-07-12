@@ -11,30 +11,75 @@
   /* Accent lightened toward white — for text-on-dark that should track accent
      (e.g. inline code). Derived in setAccent(), renderer.js. */
   --ac-text:   #C8BEFF;
+  /* Text color for elements filled solid with the accent (buttons, active
+     segmented-control state) — flips to near-black when the accent itself is
+     too light for white text to stay legible. Derived in setAccent(). */
+  --on-accent:     #ffffff;
+  --on-accent-rgb: 255,255,255;
 
   /* Adjustable via settings */
-  --bg-opacity: .87;
-  --editor-fs:  13.5px;
-  /* Fixed neutral background — NOT tinted by accent, so the opacity slider
-     only ever changes alpha, never colour. */
+  --bg-opacity:  .87;
+  --blur-alpha:  .922; /* floored alpha for mode-blur only; see applyCfg() */
+  --editor-fs:   13.5px;
+  /* Background — tinted by the accent hue every setAccent() call (dark theme:
+     low-lightness tint; light theme: high-lightness/pastel tint). These are
+     just fallback defaults before JS first runs. */
   --bg-r: 13; --bg-g: 13; --bg-b: 18;
 
-  /* Static palette — neutral gray, independent of accent so body/secondary
-     text stays readable no matter which accent is selected. */
+  /* Static palette (dark theme defaults — overridden in .app.theme-light) */
   --text:        #DDDDE8;
   --text-muted:  #8A8A94;
   --text-faint:  #55555F;
   --border:      rgba(255,255,255,.065);
   --border-hi:   rgba(255,255,255,.11);
   --surface:     rgba(22,22,32,.55);
+  --hover-rgb:   255,255,255; /* base for the tab/window-control hover fills, each keeps its own alpha */
+  --panel-bg:    rgba(11,11,18,.97);   /* settings panel */
+  --field-bg:    rgba(0,0,0,.25);      /* segmented-control track, select dropdown */
+  --ring:        rgba(255,255,255,.8); /* selected-swatch ring */
+  --strong:      #EEEEF8;              /* preview **bold** text */
+  --pre-bg:      rgba(0,0,0,.42);      /* preview code block background */
+  --pre-code:    #C8C8E0;              /* preview code block fallback text (non-highlighted) */
+
+  /* highlight.js token colours (dark theme defaults) */
+  --hl-kw:      #C4BAFF; --hl-str: #99E6A8; --hl-attr: #93C5FD; --hl-num: #FFB3A0;
+  --hl-fn:      #7DD3FC; --hl-builtin: #86EFAC; --hl-meta: #FBBF24; --hl-tag: #FDA4AF;
+  --hl-del:     #FCA5A5; --hl-del-bg: rgba(252,165,165,.12);
+  --hl-add:     #86EFAC; --hl-add-bg: rgba(134,239,172,.12);
 
   --font-ui:   'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono','Fira Code','Cascadia Code','SF Mono',monospace;
 
-  --titlebar-h:  44px;
-  --tabs-h:      34px;
+  --titlebar-h:  40px;   /* single merged titlebar+tabs row */
   --statusbar-h: 30px;
   --radius:      12px;
+}
+
+/* ── Light theme ───────────────────────────────────
+   Toggled via cfg.theme in renderer.js (applyCfg adds/removes this class on
+   .app). Every static token above gets a light-on-dark-turned-light equivalent
+   here; accent-driven tokens (--accent, --ac-r, --ac-g, --ac-b, --on-accent,
+   --bg-r, --bg-g, --bg-b) are recomputed by setAccent() regardless of theme,
+   so they're not repeated. */
+.app.theme-light {
+  --text:        #1b1b22;
+  --text-muted:  #5a5a66;
+  --text-faint:  #9a9aa6;
+  --border:      rgba(0,0,0,.09);
+  --border-hi:   rgba(0,0,0,.15);
+  --surface:     rgba(255,255,255,.6);
+  --hover-rgb:   0,0,0;
+  --panel-bg:    rgba(248,248,251,.98);
+  --field-bg:    rgba(0,0,0,.05);
+  --ring:        rgba(0,0,0,.55);
+  --strong:      #0d0d14;
+  --pre-bg:      rgba(0,0,0,.05);
+  --pre-code:    #2a2a3a;
+
+  --hl-kw:      #7C3AED; --hl-str: #15803D; --hl-attr: #1D4ED8; --hl-num: #C2410C;
+  --hl-fn:      #0284C7; --hl-builtin: #15803D; --hl-meta: #A16207; --hl-tag: #BE123C;
+  --hl-del:     #B91C1C; --hl-del-bg: rgba(185,28,28,.10);
+  --hl-add:     #15803D; --hl-add-bg: rgba(21,128,61,.10);
 }
 
 /* ── Base ────────────────────────────────────────── */
@@ -50,52 +95,73 @@ body {
 /* ── App shell ───────────────────────────────────── */
 .app {
   width: 100vw; height: 100vh;
+  position: relative; /* positioning context for .app::before and .settings-panel */
   display: flex; flex-direction: column;
   overflow: hidden;
   border-radius: var(--radius);
 
-  /* Neutral dark overlay. Alpha (--app-alpha) is set per transparency mode
-     below — the colour itself never changes, so the slider can only ever
-     fade the desktop in/out, never turn the window white. Real blur (when
-     mode=blur) comes from the OS-level material (acrylic/vibrancy) applied
-     in main.js, not from backdrop-filter — Chromium's backdrop-filter can't
-     blur the desktop behind a transparent:true window, only in-page layers. */
+  /* Accent-tinted overlay — hue follows the accent (see setAccent() in
+     renderer.js), lightness/floor differs by theme. Alpha (--app-alpha) is
+     set per transparency mode below, independent of hue, so the slider only
+     ever fades the desktop in/out, never washes the colour to white. Real
+     blur (when mode=blur) comes from the OS-level material (acrylic/vibrancy)
+     applied in main.js, not from backdrop-filter — Chromium's backdrop-filter
+     can't blur the desktop behind a transparent:true window, only in-page
+     layers. */
   background: rgba(var(--bg-r), var(--bg-g), var(--bg-b), var(--app-alpha));
 
-  /* Signature: accent-coloured 1-px crown + outer glow
-     Uses RGB split variables so the colour follows accent changes */
+  /* Outer glow + hairline. The accent "crown" highlight used to live here as
+     a 4th inset layer (`inset 0 1px 0 rgba(accent,.5)`) but a 0-blur line
+     spanning the full width ran straight through the rounded corners, reading
+     as a hard accent-coloured nub where the curve should be — moved to
+     .app::before below, inset from both corners so it can't touch the arc. */
   box-shadow:
-    inset 0  1px 0 rgba(var(--ac-r),var(--ac-g),var(--ac-b),.50),
     inset 0 -1px 0 rgba(255,255,255,.03),
     0 0 0 1px rgba(255,255,255,.055),
     0 24px 56px rgba(0,0,0,.55),
     0  8px 20px rgba(0,0,0,.30);
 }
 
+/* Accent crown highlight — a thin line along the flat part of the top edge
+   only (inset by --radius on each side), so it never runs into the rounded
+   corners the way the old box-shadow layer did. */
+.app::before {
+  content: '';
+  position: absolute;
+  top: 0; left: var(--radius); right: var(--radius);
+  height: 1px;
+  background: rgba(var(--ac-r),var(--ac-g),var(--ac-b),.5);
+  pointer-events: none;
+}
+
 /* Transparency modes — toggled on .app by applyCfg() in renderer.js.
    Solid: fully opaque, slider has no effect.
    Fade:  alpha follows the slider, composited straight over the desktop.
-   Blur:  same alpha as Fade, but sits on top of the native OS blur material
-          (acrylic/vibrancy) set via window.api.setMaterial(). */
+   Blur:  sits on top of the native OS blur material (acrylic/mica/vibrancy)
+          set via window.api.setMaterial(). Uses --blur-alpha, not
+          --bg-opacity directly, floored at .4 in applyCfg() — Windows'
+          acrylic/mica has its own light luminosity, and letting the slider
+          thin the dark tint below that floor let it bleed through as a
+          progressively whiter window instead of a subtler blur. */
 .app.mode-solid { --app-alpha: 1; }
 .app.mode-fade  { --app-alpha: var(--bg-opacity); }
-.app.mode-blur  { --app-alpha: var(--bg-opacity); }
-/* ── Titlebar ────────────────────────────────────── */
+.app.mode-blur  { --app-alpha: var(--blur-alpha); }
+/* ── Titlebar (merged with tabs into one row) ─────── */
 .titlebar {
   height: var(--titlebar-h);
-  display: flex; align-items: center; gap:6px;
+  display: flex; align-items: stretch; gap:6px;
   padding: 0 0 0 14px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
   -webkit-app-region: drag;
 }
-body.platform-darwin .titlebar { padding-left: 80px; }
+body.platform-darwin .titlebar { padding-left: 80px; } /* clears native traffic lights */
 
-.title-drag { flex:1; -webkit-app-region:drag; overflow:hidden; }
-.app-lbl {
-  font-size:11px; font-weight:600; letter-spacing:.06em;
-  text-transform:uppercase; color:var(--text-faint);
-}
+/* Fills whatever room tabs don't need — the row's only remaining drag
+   affordance now that there's no title text. Naturally collapses toward 0
+   width when tabs overflow and fill the row (same trade-off most tabbed
+   apps accept — e.g. VS Code's tab strip has no drag region when full). */
+.drag-spacer { flex:1 1 auto; min-width:0; align-self:stretch; -webkit-app-region:drag; }
 
 /* Toolbar */
 .toolbar {
@@ -123,15 +189,19 @@ body.platform-darwin .wc-wrap { display:none; }
   cursor:pointer; display:flex; align-items:center; justify-content:center; outline:none;
   transition:background 90ms, color 90ms;
 }
-.wc-btn:hover         { background:rgba(255,255,255,.07); color:var(--text); }
-.wc-btn:active        { background:rgba(255,255,255,.12); }
+.wc-btn:hover         { background:rgba(var(--hover-rgb),.07); color:var(--text); }
+.wc-btn:active        { background:rgba(var(--hover-rgb),.12); }
 .wc-close:hover       { background:#C42B1C; color:#fff; }
 
-/* ── Tabs ────────────────────────────────────────── */
+/* ── Tabs (flex child of .titlebar, not a second row) ── */
 .tabs-bar {
-  height:var(--tabs-h); display:flex; align-items:stretch;
-  border-bottom:1px solid var(--border);
-  overflow-x:auto; flex-shrink:0; scrollbar-width:none;
+  display:flex; align-items:stretch; height:100%;
+  /* flex:0 1 auto + min-width:0 lets the tabs-bar shrink below its content
+     width when the row is full — required for overflow-x:auto to ever
+     actually kick in, since a default min-width:auto flex item refuses to
+     shrink past its content size. */
+  flex:0 1 auto; min-width:0;
+  overflow-x:auto; scrollbar-width:none;
 }
 .tabs-bar::-webkit-scrollbar { display:none; }
 
@@ -143,7 +213,7 @@ body.platform-darwin .wc-wrap { display:none; }
   position:relative; transition:background 90ms;
   -webkit-app-region:no-drag;
 }
-.tab:not(.active):hover { background:rgba(255,255,255,.03); }
+.tab:not(.active):hover { background:rgba(var(--hover-rgb),.03); }
 .tab.active {
   background:rgba(var(--ac-r),var(--ac-g),var(--ac-b),.09);
 }
@@ -171,14 +241,14 @@ body.platform-darwin .wc-wrap { display:none; }
 }
 .tab:hover .tab-x    { opacity:.5; }
 .tab.active .tab-x   { opacity:.6; }
-.tab-x:hover         { opacity:1!important; background:rgba(255,255,255,.1); color:var(--text); }
+.tab-x:hover         { opacity:1!important; background:rgba(var(--hover-rgb),.1); color:var(--text); }
 .tab-add {
   width:34px; flex-shrink:0; border:none; background:transparent;
   color:var(--text-muted); font-size:20px; line-height:1; cursor:pointer;
   display:flex; align-items:center; justify-content:center;
   transition:background 90ms, color 90ms; -webkit-app-region:no-drag;
 }
-.tab-add:hover { background:rgba(255,255,255,.04); color:var(--text); }
+.tab-add:hover { background:rgba(var(--hover-rgb),.04); color:var(--text); }
 
 /* ── Settings panel ──────────────────────────────── */
 .settings-panel {
@@ -186,7 +256,7 @@ body.platform-darwin .wc-wrap { display:none; }
   top: calc(var(--titlebar-h) + 6px);
   right:56px;     /* aligns below ⚙, left of win controls */
   z-index:300; width:244px;
-  background:rgba(11,11,18,.97);
+  background:var(--panel-bg);
   border:1px solid var(--border-hi);
   border-radius:10px; padding:14px 16px;
   box-shadow:0 16px 48px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.04);
@@ -218,7 +288,7 @@ body.platform-darwin .settings-panel { right:14px; }
   transition:transform 100ms, border-color 100ms;
 }
 .sp-sw:hover  { transform:scale(1.18); }
-.sp-sw.active { border-color:rgba(255,255,255,.8); transform:scale(1.08); }
+.sp-sw.active { border-color:var(--ring); transform:scale(1.08); }
 .sp-sw-custom {
   width:20px; height:20px; border-radius:50%;
   border:1.5px dashed var(--border-hi); cursor:pointer; flex-shrink:0;
@@ -226,9 +296,9 @@ body.platform-darwin .settings-panel { right:14px; }
   background:var(--surface);
 }
 
-/* Transparency mode segmented switch */
+/* Segmented switch — reused for both Transparency mode and Theme */
 .sp-modes {
-  display:flex; background:rgba(0,0,0,.25);
+  display:flex; background:var(--field-bg);
   border:1px solid var(--border-hi); border-radius:7px; padding:2px; gap:2px;
 }
 .sp-mode {
@@ -238,7 +308,7 @@ body.platform-darwin .settings-panel { right:14px; }
   transition:background 100ms, color 100ms;
 }
 .sp-mode:hover        { color:var(--text); }
-.sp-mode.active       { background:var(--accent); color:#fff; }
+.sp-mode.active       { background:var(--accent); color:var(--on-accent); }
 
 /* Range sliders */
 .sp-rng {
@@ -263,13 +333,17 @@ body.platform-darwin .settings-panel { right:14px; }
 
 /* Select */
 .sp-sel {
-  width:100%; background:rgba(22,22,32,.85); border:1px solid var(--border-hi);
+  width:100%; background:var(--field-bg); border:1px solid var(--border-hi);
   color:var(--text); font-family:var(--font-ui); font-size:12px;
   padding:5px 8px; border-radius:6px; cursor:pointer; outline:none;
 }
 
 /* ── Content ─────────────────────────────────────── */
-.content { flex:1; overflow:hidden; position:relative; }
+/* Flex row so Split view can put editor + preview side by side; Edit/Preview
+   just hide one of the two panes via .hidden and the remaining pane fills
+   the row (flex:1 on both panes below). */
+.content { flex:1; overflow:hidden; position:relative; display:flex; }
+.content.view-split .editor-wrap { border-right:1px solid var(--border); }
 
 /* Drop overlay */
 .drop-ov {
@@ -286,7 +360,7 @@ body.platform-darwin .settings-panel { right:14px; }
 }
 
 /* ── Editor ──────────────────────────────────────── */
-.editor-wrap { width:100%; height:100%; }
+.editor-wrap { flex:1 1 0; min-width:0; height:100%; }
 
 #editor {
   width:100%; height:100%;
@@ -306,7 +380,7 @@ body.platform-darwin .settings-panel { right:14px; }
 
 /* ── Preview ─────────────────────────────────────── */
 .preview-wrap {
-  width:100%; height:100%; overflow-y:auto;
+  flex:1 1 0; min-width:0; height:100%; overflow-y:auto;
   scrollbar-width:thin; scrollbar-color:var(--text-faint) transparent;
 }
 .preview-wrap::-webkit-scrollbar       { width:4px; }
@@ -342,7 +416,7 @@ body.platform-darwin .settings-panel { right:14px; }
   transition:border-color 100ms;
 }
 .preview a:hover { border-bottom-color:var(--accent); }
-.preview strong  { font-weight:600; color:#EEEEF8; }
+.preview strong  { font-weight:600; color:var(--strong); }
 .preview em      { font-style:italic; }
 .preview del     { text-decoration:line-through; color:var(--text-muted); }
 
@@ -365,12 +439,12 @@ body.platform-darwin .settings-panel { right:14px; }
 
 /* Code blocks */
 .preview pre {
-  background:rgba(0,0,0,.42); border:1px solid var(--border-hi);
+  background:var(--pre-bg); border:1px solid var(--border-hi);
   border-radius:8px; padding:16px 20px; overflow-x:auto; margin:1.4em 0;
 }
 .preview pre code {
   font-family:var(--font-mono); font-size:12.5px; line-height:1.7;
-  background:none; border:none; padding:0; border-radius:0; color:#C8C8E0;
+  background:none; border:none; padding:0; border-radius:0; color:var(--pre-code);
 }
 
 /* Lists */
@@ -396,18 +470,18 @@ body.platform-darwin .settings-panel { right:14px; }
 .preview img { max-width:100%; border-radius:8px; border:1px solid var(--border); }
 
 /* ── Highlight.js token colours ──────────────────── */
-.hljs-keyword,.hljs-selector-tag        { color:#C4BAFF; font-weight:500; }
-.hljs-string,.hljs-template-variable    { color:#99E6A8; }
-.hljs-attr                              { color:#93C5FD; }
-.hljs-number,.hljs-literal              { color:#FFB3A0; }
+.hljs-keyword,.hljs-selector-tag        { color:var(--hl-kw); font-weight:500; }
+.hljs-string,.hljs-template-variable    { color:var(--hl-str); }
+.hljs-attr                              { color:var(--hl-attr); }
+.hljs-number,.hljs-literal              { color:var(--hl-num); }
 .hljs-comment,.hljs-quote               { color:var(--text-muted); font-style:italic; }
 .hljs-function>.hljs-title,
-.hljs-title.function__                  { color:#7DD3FC; }
-.hljs-built_in,.hljs-class .hljs-title  { color:#86EFAC; }
-.hljs-meta                              { color:#FBBF24; }
-.hljs-tag                               { color:#FDA4AF; }
-.hljs-deletion { color:#FCA5A5; background:rgba(252,165,165,.12); }
-.hljs-addition { color:#86EFAC; background:rgba(134,239,172,.12); }
+.hljs-title.function__                  { color:var(--hl-fn); }
+.hljs-built_in,.hljs-class .hljs-title  { color:var(--hl-builtin); }
+.hljs-meta                              { color:var(--hl-meta); }
+.hljs-tag                               { color:var(--hl-tag); }
+.hljs-deletion { color:var(--hl-del); background:var(--hl-del-bg); }
+.hljs-addition { color:var(--hl-add); background:var(--hl-add-bg); }
 
 /* ── Status bar ──────────────────────────────────── */
 .statusbar {
@@ -419,22 +493,29 @@ body.platform-darwin .settings-panel { right:14px; }
   font-family:var(--font-mono); font-size:10.5px;
   color:var(--text-faint); letter-spacing:.04em;
 }
-.mode-btn {
-  display:flex; align-items:center; gap:6px;
-  background:rgba(var(--ac-r),var(--ac-g),var(--ac-b),.1);
+/* View segmented control (Edit / Split / Preview) — status-bar equivalent of
+   the settings-panel .sp-modes component, sized to sit comfortably in the
+   30px statusbar instead of the panel's rows. */
+.view-seg {
+  display:flex; background:rgba(var(--ac-r),var(--ac-g),var(--ac-b),.1);
   border:1px solid rgba(var(--ac-r),var(--ac-g),var(--ac-b),.3);
+  border-radius:20px; padding:2px; gap:2px;
+}
+.vseg {
+  display:flex; align-items:center; gap:6px;
+  background:transparent; border:none; border-radius:16px;
   color:var(--accent); font-family:var(--font-ui); font-size:11px; font-weight:500;
-  padding:3px 10px; border-radius:20px; cursor:pointer; outline:none;
-  transition:background 110ms, border-color 110ms;
+  padding:3px 10px; cursor:pointer; outline:none;
+  transition:background 110ms, color 110ms;
 }
-.mode-btn:hover { background:rgba(var(--ac-r),var(--ac-g),var(--ac-b),.2); border-color:var(--accent); }
-.mode-btn:active { opacity:.7; }
-.mode-btn[data-mode="preview"] { background:var(--accent); border-color:var(--accent); color:#fff; }
-.mode-btn kbd {
+.vseg:hover  { background:rgba(var(--ac-r),var(--ac-g),var(--ac-b),.2); }
+.vseg:active { opacity:.7; }
+.vseg.active { background:var(--accent); color:var(--on-accent); }
+.vseg kbd {
   font-family:var(--font-mono); font-size:10px;
-  background:rgba(255,255,255,.12); padding:1px 5px; border-radius:3px;
+  background:var(--field-bg); padding:1px 5px; border-radius:3px;
 }
-.mode-btn[data-mode="preview"] kbd { background:rgba(255,255,255,.22); }
+.vseg.active kbd { background:rgba(var(--on-accent-rgb),.22); }
 
 /* ── Animations ──────────────────────────────────── */
 .editor-wrap,.preview-wrap { animation:fade-up 150ms ease both; }
